@@ -538,6 +538,56 @@ class TestRhythmNoteParsing(unittest.TestCase):
         # Timestamp must anchor near wind-up trough (~1.69s), NOT the late rebound peak (~1.93s).
         self.assertAlmostEqual(notes[1].offset, 1.69, delta=0.04)
 
+    def test_fast_132bpm_deep_dip_three_frame_rebound_and_flat_trough_anchor(self) -> None:
+        # Reproduces 132 BPM WADD tail: deep dip (~0.116) from 0.961 peak down to a flat bottom
+        # (0.845268 -> 0.845254) followed by 3 monotonic rising frames peaking at 0.891 (+0.046 gain).
+        spec = [
+            (1.088, "IDLE", 0.870, 0.870, 14.3),
+            (1.118, "IDLE", 0.629, 0.618, 69.7),
+            (1.149, "IDLE", 0.609, 0.601, 59.0),
+            (1.179, "D", 0.737, 0.723, 65.7),
+            (1.209, "D", 0.860, 0.860, 57.7),
+            (1.239, "D", 0.918, 0.918, 27.3),
+            (1.269, "D", 0.961, 0.961, 19.0),
+            (1.300, "D", 0.952, 0.952, 10.3),
+            (1.330, "D", 0.880, 0.880, 27.0),
+            (1.360, "D", 0.845268, 0.845268, 19.0),
+            (1.390, "D", 0.845254, 0.845254, 27.33),
+            (1.421, "D", 0.853, 0.853, 16.0),
+            (1.451, "D", 0.878, 0.878, 17.0),
+            (1.481, "D", 0.891, 0.891, 16.7),
+            (1.511, "D", 0.887, 0.887, 15.0),
+        ]
+        notes = rv.parse_listen_notes(_make_local_samples(spec), 0.0, 1.814)
+        self.assertEqual([n.key for n in notes], ["D", "D"])
+        self.assertEqual([n.kind for n in notes], ["POSE", "RETRIG"])
+        self.assertAlmostEqual(notes[1].offset, 1.390, delta=0.015)
+
+    def test_end_of_bar_tail_lookahead_recovers_late_retrigger(self) -> None:
+        # Reproduces 132 BPM WDAA (`bar=1.783s`): 2nd A impulse at +1.632s only finishes its
+        # 3rd rising rebound frame at +1.753s (inside the final `end_margin` 0.045s before `t_play`).
+        spec = [
+            (1.330, "IDLE", 0.694, 0.684, 69.7),
+            (1.360, "IDLE", 0.643, 0.643, 66.7),
+            (1.390, "A", 0.701, 0.683, 72.7),
+            (1.421, "A", 0.715, 0.689, 16.0),
+            (1.451, "A", 0.744, 0.709, 22.3),
+            (1.481, "A", 0.784, 0.741, 18.0),
+            (1.511, "A", 0.827, 0.776, 18.3),
+            (1.541, "A", 0.891, 0.839, 24.0),
+            (1.572, "A", 0.882, 0.826, 16.7),
+            (1.602, "A", 0.834, 0.783, 18.3),
+            (1.632, "A", 0.760, 0.715, 29.33),
+            (1.662, "A", 0.754, 0.712, 19.7),
+            (1.693, "A", 0.770, 0.723, 15.7),
+            (1.723, "A", 0.797, 0.746, 14.3),
+            (1.753, "A", 0.814, 0.762, 9.0),
+        ]
+        notes = rv.parse_listen_notes(_make_local_samples(spec), 0.0, 1.783)
+        self.assertEqual([n.key for n in notes], ["A", "A"])
+        self.assertEqual([n.kind for n in notes], ["POSE", "RETRIG"])
+        self.assertAlmostEqual(notes[1].offset, 1.632, delta=0.025)
+
 
 class TestRhythmSessionScheduler(unittest.TestCase):
     def test_initial_ts_and_fast_split_key_execution(self) -> None:
